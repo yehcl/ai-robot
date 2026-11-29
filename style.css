@@ -758,3 +758,8 @@ select:focus-visible {
 .history-group small {display:block;color:var(--muted);}
 .history-group p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 14px;}
 #history-feedback {overflow-wrap:anywhere;color:var(--muted);}
+
+.history-confirm {padding:14px;margin:12px 0;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);}
+.history-confirm[hidden]{display:none!important;}
+#history-confirm-delete{background:#b91c1c;color:white;}
+#history-feedback{min-height:1.5em;}

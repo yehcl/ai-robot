@@ -9,7 +9,7 @@
 
     <title>AI陪伴機器人</title>
 
-    <link rel="stylesheet" href="style.css?v=14history1">
+    <link rel="stylesheet" href="style.css?v=14history2">
 </head>
 
 <body data-theme="light" data-style="tech">
@@ -124,7 +124,11 @@
 <button id="history-all" type="button" disabled>清除全部紀錄</button>
 <label><input id="history-select-all" type="checkbox"> 全選目前顯示的對話</label>
 </div>
-<p id="history-feedback" role="status"></p>
+<p id="history-feedback" role="status" aria-live="polite"></p>
+<div id="history-confirm" class="history-confirm" hidden>
+<p id="history-confirm-text"></p>
+<div class="history-tools"><button type="button" id="history-cancel">取消</button><button type="button" id="history-confirm-delete">確認刪除</button></div>
+</div>
 <div id="history-list">
                     <p>目前尚無聊天紀錄。</p>
                 </div>
@@ -226,7 +230,7 @@
     </div>
 
     <!-- 載入 JavaScript -->
-    <script type="module" src="script.js?v=14history1"></script>
+    <script type="module" src="script.js?v=14history2"></script>
 
 </body>
 

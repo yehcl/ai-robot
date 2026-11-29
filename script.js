@@ -784,10 +784,11 @@ function formatHistoryTime(timestamp) {
 
 const selectedHistory = new Set();
 let deletingHistory = false;
+let pendingHistoryDelete;
 const historyGroup = (id,v) => typeof v.requestId === "string" && v.requestId ? "request:"+v.requestId : "record:"+id;
 function historyControls(){
   const groups = new Set(chatHistory.map(v=>historyGroup(v.id,v)));
-  const disabled = deletingHistory || !connected || busy || isWaitingForReply || !auth.currentUser;
+  const disabled = deletingHistory || pendingHistoryDelete !== undefined;
   document.getElementById("history-selected").disabled = disabled || !selectedHistory.size;
   document.getElementById("history-all").disabled = disabled;
   const all = document.getElementById("history-select-all");
@@ -813,15 +814,31 @@ function renderHistory(){
   if(!groups.size)historyList.textContent="目前尚無聊天紀錄。";
   historyControls();
 }
-async function deleteHistory(keys){
-  if(deletingHistory||!connected||busy||isWaitingForReply||!auth.currentUser)return;
-  const epoch=session, uid=auth.currentUser.uid, feedback=document.getElementById("history-feedback");
-  if(!window.confirm(keys===null?"確定清除全部聊天紀錄？此操作無法復原。":"確定刪除選取的對話？此操作無法復原。"))return;
+function closeHistoryConfirm(){
+  pendingHistoryDelete=undefined;
+  document.getElementById("history-confirm").hidden=true;
+  historyControls();
+}
+function deleteHistory(keys){
+  const feedback=document.getElementById("history-feedback");
+  if(deletingHistory){feedback.textContent="正在刪除，請稍候。";return;}
+  if(!auth.currentUser||!connected){feedback.textContent="尚未登入或 Firebase 未連線，請重新連線後再試。";return;}
+  if(busy||isWaitingForReply){feedback.textContent="注意：正在處理的對話可能在刪除後新增紀錄。";}else{feedback.textContent="請確認刪除範圍。";}
+  pendingHistoryDelete=keys;
+  document.getElementById("history-confirm-text").textContent=keys===null?"確定清除全部聊天紀錄？此操作無法復原。":"確定刪除選取的對話？此操作無法復原。";
+  const panel=document.getElementById("history-confirm");panel.hidden=false;panel.scrollIntoView({block:"nearest"});historyControls();
+}
+document.getElementById("history-cancel").onclick=()=>{closeHistoryConfirm();document.getElementById("history-feedback").textContent="已取消刪除。";};
+document.getElementById("history-confirm-delete").onclick=()=>{if(pendingHistoryDelete===undefined)return;const keys=pendingHistoryDelete;closeHistoryConfirm();executeHistoryDelete(keys);};
+async function executeHistoryDelete(keys){
+  const feedback=document.getElementById("history-feedback");
+  if(deletingHistory||!connected||!auth.currentUser){feedback.textContent="目前無法刪除，請確認 Firebase 連線及登入狀態。";return;}
+  const epoch=session, uid=auth.currentUser.uid;
   deletingHistory=true;historyControls();setWaitingState(isWaitingForReply);feedback.textContent="正在刪除…";
   try{
-    const target=ref(db,root+"/history"), snap=await get(target), patch=Object.create(null);
+    const target=ref(db,root+"/history"), snap=await get(target), patch={};
     snap.forEach(child=>{if(keys===null||keys.has(historyGroup(child.key,child.val()||{})))patch[child.key]=null;});
-    if(epoch!==session||auth.currentUser?.uid!==uid||!connected||busy||isWaitingForReply)throw new Error("連線或裝置狀態已改變，請重試");
+    if(epoch!==session||auth.currentUser?.uid!==uid||!connected)throw new Error("連線或裝置狀態已改變，請重試");
     if(Object.keys(patch).length)await update(target,patch);
     if(epoch===session){selectedHistory.clear();feedback.textContent=`已刪除 ${Object.keys(patch).length} 筆訊息。`;}
   }catch(e){if(epoch===session)feedback.textContent="刪除失敗："+(e.code||e.message);}
@@ -874,7 +891,7 @@ function refreshStatus(){
 }
 function clearSession(){
   session++;
-  selectedHistory.clear(); deletingHistory=false; document.getElementById("history-feedback").textContent="";
+  selectedHistory.clear(); deletingHistory=false; closeHistoryConfirm(); document.getElementById("history-feedback").textContent="";
   unsub.forEach(fn=>fn()); unsub=[];
   if(pendingStop) pendingStop(); pendingStop=null;
   clearInterval(timer); timer=null;

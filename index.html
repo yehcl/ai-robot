@@ -9,12 +9,23 @@
 
     <title>AI陪伴機器人</title>
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=14cloud1">
 </head>
 
 <body data-theme="light" data-style="tech">
 
-    <div id="app">
+    <section id="login-panel" class="login-panel">
+<h1>AI陪伴機器人</h1>
+<form id="login-form">
+<label for="login-email">電子郵件</label>
+<input id="login-email" type="email" autocomplete="username" required>
+<label for="login-password">密碼</label>
+<input id="login-password" type="password" autocomplete="current-password" required>
+<button id="login-button" type="submit">登入</button>
+</form>
+<p id="login-error" role="status"></p>
+</section>
+<div id="app" hidden>
 
         <!-- 01. 網頁頁首 -->
         <header class="app-header">
@@ -163,7 +174,8 @@
 
                 </div>
 
-                <h3>裝置資訊</h3>
+                <button id="logout-button" type="button">登出</button>
+<h3>裝置資訊</h3>
 
                 <p>主控制板：ESP32-S3 N16R8</p>
                 <p>韌體版本：V14</p>
@@ -208,7 +220,7 @@
     </div>
 
     <!-- 載入 JavaScript -->
-    <script src="script.js"></script>
+    <script type="module" src="script.js?v=14cloud1"></script>
 
 </body>
 

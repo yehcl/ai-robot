@@ -1,3 +1,19 @@
+import {initializeApp as initFirebase} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getDatabase, ref, onValue, push, set, serverTimestamp, query, limitToLast} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAq4vV_mJCN_oC0_0-NvSpG0TlNc-IrNEc",
+  authDomain: "ai-robot-9d92d.firebaseapp.com",
+  databaseURL: "https://ai-robot-9d92d-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "ai-robot-9d92d"
+};
+const app = initFirebase(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+const root = "devices/robot_001";
+let connected=false, deviceOnline=false, currentConnectionState="connecting";
+let status=null, offset=0, busy=false, unsub=[], pendingStop=null, timer=null, session=0;
 /* ==========================================
    AI陪伴機器人 V14
    JavaScript 互動功能
@@ -43,33 +59,11 @@ const availableThemes = [
     "dark"
 ];
 
-const HISTORY_KEY = "robotChatHistory";
+
 const MAX_HISTORY = 200;
 
 let chatHistory = [];
 let isWaitingForReply = false;
-
-
-/* ==========================================
-   03. ESP32 裝置連線設定
-   ========================================== */
-
-// 請修改為你的 ESP32 實際 IP 位址
-const ESP32_IP = "192.168.0.217";
-
-const STATUS_API =
-    "http://" + ESP32_IP + "/api/status";
-
-// 每 5 秒檢查一次
-const CONNECTION_INTERVAL = 5000;
-
-// 請求逾時 3 秒
-const CONNECTION_TIMEOUT = 3000;
-
-let deviceOnline = false;
-let currentConnectionState = "connecting";
-let isCheckingConnection = false;
-let connectionTimer = null;
 
 
 /* ==========================================
@@ -533,7 +527,7 @@ function updateRobotStatusText() {
     if (isWaitingForReply) {
 
         robotStatus.textContent =
-            "正在等待測試回覆……";
+            "正在等待 AI 回覆……";
 
         return;
 
@@ -605,7 +599,7 @@ function updateConnectionStatus(state) {
             "#16a34a";
 
         connectionStatus.title =
-            "ESP32-S3 裝置狀態 API 回應正常";
+            "Firebase 裝置狀態同步正常";
 
     } else if (state === "connecting") {
 
@@ -646,175 +640,6 @@ function updateConnectionStatus(state) {
     updateRobotStatusText();
 
 }
-
-
-/* ==========================================
-   12. 檢查 ESP32 裝置及情緒狀態
-   ========================================== */
-
-async function checkDeviceConnection() {
-
-    if (isCheckingConnection) {
-
-        return;
-
-    }
-
-    isCheckingConnection = true;
-
-    const controller =
-        new AbortController();
-
-    const timeoutId = setTimeout(function () {
-
-        controller.abort();
-
-    }, CONNECTION_TIMEOUT);
-
-    try {
-
-        const response = await fetch(
-
-            STATUS_API,
-
-            {
-
-                method: "GET",
-
-                cache: "no-store",
-
-                signal: controller.signal
-
-            }
-
-        );
-
-        if (!response.ok) {
-
-            throw new Error(
-                "HTTP Error: " + response.status
-            );
-
-        }
-
-        const data = await response.json();
-
-        if (
-            data.online === true &&
-            data.device === "ESP32-S3" &&
-            data.version === "V14"
-        ) {
-
-            // 更新裝置連線狀態
-            updateConnectionStatus("online");
-
-            // 同步實體機器人的情緒
-            updateRobotEmotion(
-                data.face,
-                data.emotion
-            );
-
-        } else {
-
-            throw new Error(
-                "裝置回傳資料不符合預期"
-            );
-
-        }
-
-    } catch (error) {
-
-        updateConnectionStatus("offline");
-
-        if (error.name === "AbortError") {
-
-            console.warn(
-                "ESP32 連線檢查逾時"
-            );
-
-        } else {
-
-            console.warn(
-                "ESP32 連線檢查失敗：",
-                error.message
-            );
-
-        }
-
-    } finally {
-
-        clearTimeout(timeoutId);
-
-        isCheckingConnection = false;
-
-    }
-
-}
-
-
-/* ==========================================
-   13. 啟動自動連線及情緒監控
-   ========================================== */
-
-function startConnectionMonitor() {
-
-    if (connectionTimer !== null) {
-
-        clearInterval(connectionTimer);
-
-    }
-
-    updateConnectionStatus("connecting");
-
-    // 啟動後立即同步
-    checkDeviceConnection();
-
-    // 每 5 秒同步裝置及情緒狀態
-    connectionTimer = setInterval(
-
-        checkDeviceConnection,
-
-        CONNECTION_INTERVAL
-
-    );
-
-    console.log("裝置連線監控已啟動");
-
-    console.log("情緒同步功能已啟動");
-
-    console.log(
-        "裝置狀態 API：" + STATUS_API
-    );
-
-}
-
-
-window.addEventListener("online", function () {
-
-    checkDeviceConnection();
-
-});
-
-
-window.addEventListener("offline", function () {
-
-    updateConnectionStatus("offline");
-
-});
-
-
-document.addEventListener(
-    "visibilitychange",
-    function () {
-
-        if (!document.hidden) {
-
-            checkDeviceConnection();
-
-        }
-
-    }
-);
 
 
 /* ==========================================
@@ -907,132 +732,15 @@ function setWaitingState(waiting) {
 
     isWaitingForReply = waiting;
 
-    sendButton.disabled = waiting;
+    sendButton.disabled = waiting || !deviceOnline || !connected;
 
-    messageInput.disabled = waiting;
+    messageInput.disabled = waiting || !deviceOnline || !connected;
 
     sendButton.textContent =
         waiting ? "等待中" : "傳送";
 
     // 只更新文字，不覆蓋實體機器人的情緒
     updateRobotStatusText();
-
-}
-
-
-/* ==========================================
-   18. 模擬 AI 回覆
-   ========================================== */
-
-function getTestReply(message) {
-
-    return new Promise(function (resolve) {
-
-        setTimeout(function () {
-
-            const reply =
-                "我已收到你的訊息：「" +
-                message +
-                "」。這是 V14 網頁聊天功能的測試回覆。";
-
-            resolve(reply);
-
-        }, 1000);
-
-    });
-
-}
-
-
-/* ==========================================
-   19. 儲存聊天紀錄
-   ========================================== */
-
-function saveChatHistory() {
-
-    try {
-
-        localStorage.setItem(
-            HISTORY_KEY,
-            JSON.stringify(chatHistory)
-        );
-
-    } catch (error) {
-
-        console.warn("聊天紀錄儲存失敗", error);
-
-    }
-
-}
-
-
-/* ==========================================
-   20. 新增聊天紀錄
-   ========================================== */
-
-function recordMessage(role, message) {
-
-    const record = {
-
-        role: role,
-
-        message: message,
-
-        timestamp: new Date().toISOString()
-
-    };
-
-    chatHistory.push(record);
-
-    if (chatHistory.length > MAX_HISTORY) {
-
-        chatHistory =
-            chatHistory.slice(-MAX_HISTORY);
-
-    }
-
-    saveChatHistory();
-
-    renderHistory();
-
-}
-
-
-/* ==========================================
-   21. 載入聊天紀錄
-   ========================================== */
-
-function loadChatHistory() {
-
-    try {
-
-        const saved =
-            localStorage.getItem(HISTORY_KEY);
-
-        const parsed =
-            saved ? JSON.parse(saved) : [];
-
-        chatHistory = Array.isArray(parsed)
-
-            ? parsed.filter(function (record) {
-
-                return record &&
-                    ["user", "ai"].includes(record.role) &&
-                    typeof record.message === "string" &&
-                    typeof record.timestamp === "string" &&
-                    !isNaN(Date.parse(record.timestamp));
-
-            }).slice(-MAX_HISTORY)
-
-            : [];
-
-    } catch (error) {
-
-        console.warn("聊天紀錄讀取失敗", error);
-
-        chatHistory = [];
-
-    }
 
 }
 
@@ -1182,152 +890,81 @@ function restoreChatMessages() {
 }
 
 
-/* ==========================================
-   25. 傳送聊天訊息
-   ========================================== */
 
-async function sendMessage() {
-
-    if (isWaitingForReply) {
-
-        return;
-
-    }
-
-    const message = messageInput.value.trim();
-
-    if (message === "") {
-
-        return;
-
-    }
-
-    addMessage("user", message);
-
-    recordMessage("user", message);
-
-    messageInput.value = "";
-
-    resizeInput();
-
-    setWaitingState(true);
-
-    try {
-
-        const reply =
-            await getTestReply(message);
-
-        addMessage("ai", reply);
-
-        recordMessage("ai", reply);
-
-    } catch (error) {
-
-        console.error("聊天測試失敗", error);
-
-        addMessage(
-            "ai",
-            "測試失敗，請重新傳送訊息。"
-        );
-
-    } finally {
-
-        setWaitingState(false);
-
-    }
-
+const el=id=>document.getElementById(id);
+const loginPanel=el("login-panel"), appPanel=el("app"), loginError=el("login-error");
+function refreshStatus(){
+  const age=Date.now()+offset-Number(status?.lastSeen);
+  const online=connected && status?.online===true && Number.isFinite(age) && age>=-10000 && age<(status.busy?120000:30000);
+  busy=online && status.busy===true;
+  updateConnectionStatus(online?"online":"offline");
+  if(online) updateRobotEmotion(status.face,status.emotion);
+  setWaitingState(isWaitingForReply);
+  if(busy && !isWaitingForReply) robotStatus.textContent="機器人正在思考……";
 }
-
-
-/* ==========================================
-   26. 聊天表單事件
-   ========================================== */
-
-chatForm.addEventListener("submit", function (event) {
-
-    event.preventDefault();
-
-    sendMessage();
-
-});
-
-
-/* ==========================================
-   27. Enter 傳送訊息
-   ========================================== */
-
-messageInput.addEventListener("keydown", function (event) {
-
-    if (event.isComposing || event.keyCode === 229) {
-
-        return;
-
-    }
-
-    if (event.key === "Enter" && !event.shiftKey) {
-
-        event.preventDefault();
-
-        sendMessage();
-
-    }
-
-});
-
-
-/* ==========================================
-   28. 系統初始化
-   ========================================== */
-
-function initializeApp() {
-
-    switchPage("chat");
-
-    loadSavedStyle();
-
-    loadSavedTheme();
-
-    setWaitingState(false);
-
-    resizeInput();
-
-    loadChatHistory();
-
-    renderHistory();
-
-    restoreChatMessages();
-
-    console.log("AI陪伴機器人 V14");
-
-    console.log("JavaScript 初始化成功");
-
-    console.log("頁面切換功能已啟動");
-
-    console.log("網頁風格切換功能已啟動");
-
-    console.log("深色／淺色模式切換功能已啟動");
-
-    console.log("聊天功能已啟動（模擬測試模式）");
-
-    console.log("聊天紀錄功能已啟動");
-
-    console.log(
-        "已載入 " +
-        chatHistory.length +
-        " 則聊天紀錄"
-    );
-
-    console.log(
-        "已載入 " +
-        emotionMap.length +
-        " 種情緒表情"
-    );
-
-    // 啟動裝置連線及情緒同步
-    startConnectionMonitor();
-
+function clearSession(){
+  session++;
+  unsub.forEach(fn=>fn()); unsub=[];
+  if(pendingStop) pendingStop(); pendingStop=null;
+  clearInterval(timer); timer=null;
+  connected=false; status=null; busy=false; chatHistory=[];
+  updateConnectionStatus("offline"); setWaitingState(false);
+  chatMessages.replaceChildren(); renderHistory(); messageInput.value="";
 }
-
-
-// 所有功能準備完成後執行初始化
-initializeApp();
+function watch(path,fn){
+  unsub.push(onValue(ref(db,path),snap=>fn(snap.val()),err=>{
+    loginError.textContent="資料存取失敗："+err.code;
+    robotStatus.textContent="資料存取失敗，請確認帳號權限";
+  }));
+}
+function showHistory(data){
+  chatHistory=Object.entries(data||{}).map(([id,v])=>({...v,id}))
+    .filter(v=>["user","ai"].includes(v.role)&&typeof v.message==="string"&&Number.isFinite(v.timestamp))
+    .sort((a,b)=>a.timestamp-b.timestamp||a.id.localeCompare(b.id)).slice(-200);
+  chatMessages.replaceChildren();
+  if(!chatHistory.length) addMessage("ai","你好！今天想聊些什麼呢？");
+  else restoreChatMessages();
+  renderHistory();
+}
+el("login-form").addEventListener("submit",async e=>{
+  e.preventDefault(); el("login-button").disabled=true; loginError.textContent="";
+  try {await setPersistence(auth,browserSessionPersistence); await signInWithEmailAndPassword(auth,el("login-email").value.trim(),el("login-password").value);}
+  catch(e){loginError.textContent="登入失敗，請確認帳號、密碼及 Firebase 設定："+e.code;}
+  finally{el("login-password").value="";el("login-button").disabled=false;}
+});
+el("logout-button").addEventListener("click",()=>signOut(auth).catch(()=>{robotStatus.textContent="登出失敗，請重試";}));
+onAuthStateChanged(auth,user=>{
+  clearSession(); loginPanel.hidden=!!user; appPanel.hidden=!user;
+  if(!user)return;
+  switchPage("chat");
+  watch(".info/connected",v=>{connected=v===true;refreshStatus();});
+  watch(".info/serverTimeOffset",v=>{offset=Number(v)||0;refreshStatus();});
+  watch(root+"/status",v=>{status=v;refreshStatus();});
+  unsub.push(onValue(query(ref(db,root+"/history"),limitToLast(200)),snap=>showHistory(snap.val()),err=>{historyList.textContent="無法讀取聊天紀錄："+err.code;}));
+  timer=setInterval(refreshStatus,2000);
+});
+async function sendMessage(){
+  const user=auth.currentUser, message=messageInput.value.trim(), epoch=session;
+  if(!user||!connected||!deviceOnline||isWaitingForReply||!message)return;
+  if(new TextEncoder().encode(message).length>1024){robotStatus.textContent="訊息太長，請縮短至 1024 bytes 以內";return;}
+  setWaitingState(true);
+  const req=push(ref(db,root+"/requests"));
+  let timeout;
+  try{
+    await set(req,{userId:user.uid,message,reply:"",emotion:"",state:"pending",createdAt:serverTimestamp(),completedAt:0});
+    if(epoch!==session)return;
+    messageInput.value="";resizeInput();addMessage("user",message);
+    pendingStop=onValue(req,snap=>{
+      if(epoch!==session)return;
+      const v=snap.val();
+      if(!v||!["completed","error","expired"].includes(v.state))return;
+      clearTimeout(timeout);if(pendingStop)pendingStop();pendingStop=null;
+      setWaitingState(false);
+      if(v.state!=="completed") robotStatus.textContent=v.reply||"請求未完成";
+    },err=>{clearTimeout(timeout);setWaitingState(false);robotStatus.textContent="請求讀取失敗："+err.code;});
+    timeout=setTimeout(()=>{if(epoch!==session)return;if(pendingStop)pendingStop();pendingStop=null;setWaitingState(false);robotStatus.textContent="等待逾時，原請求可能仍在處理，請先查看紀錄。";},150000);
+  }catch(e){if(epoch===session){setWaitingState(false);robotStatus.textContent="傳送失敗："+e.code;}}
+}
+chatForm.addEventListener("submit",e=>{e.preventDefault();sendMessage();});
+messageInput.addEventListener("keydown",e=>{if(!e.isComposing&&e.keyCode!==229&&e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage();}});
+loadSavedStyle();loadSavedTheme();setWaitingState(false);

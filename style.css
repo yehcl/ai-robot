@@ -743,3 +743,10 @@ select:focus-visible {
         transition: none !important;
     }
 }
+
+.login-panel { max-width:420px; margin: 8vh auto; padding:24px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); width:calc(100% - 32px); }
+#login-form {display:grid; gap:10px;}
+#login-form input {font:inherit; min-width:0; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-alt); color:var(--text);}
+#login-button,#logout-button {padding:12px 20px; border-radius:12px; background:var(--primary); color:var(--primary-text);}
+#login-error {overflow-wrap:anywhere;}
+.robot-face {font-size:48px;}

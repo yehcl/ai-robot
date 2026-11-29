@@ -1,0 +1,215 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>AI陪伴機器人</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body data-theme="light" data-style="tech">
+
+    <div id="app">
+
+        <!-- 01. 網頁頁首 -->
+        <header class="app-header">
+
+            <div class="device-info">
+                <h1 id="robot-name">AI陪伴機器人</h1>
+
+                <div id="connection-status" role="status">
+                    ● 尚未連線
+                </div>
+            </div>
+
+            <button id="theme-toggle" type="button">
+                🌙 深色模式
+            </button>
+
+        </header>
+
+
+        <!-- 02. 主要內容 -->
+        <main class="main-content">
+
+            <!-- AI 對話頁面 -->
+            <section id="chat-page" class="page active">
+
+                <!-- 情緒顯示區 -->
+                <div class="emotion-panel">
+
+                    <div id="robot-face" class="robot-face">
+
+                        <div class="eye left-eye"></div>
+                        <div class="eye right-eye"></div>
+
+                    </div>
+
+                    <p id="emotion-text">
+                        目前情緒：平靜
+                    </p>
+
+                    <p id="robot-status">
+                        等待與你對話
+                    </p>
+
+                </div>
+
+
+                <!-- 聊天訊息區 -->
+                <div id="chat-messages"
+                     class="chat-messages"
+                     role="log">
+
+                    <div class="message ai-message">
+
+                        <span class="message-name">
+                            AI 助理
+                        </span>
+
+                        <p>
+                            你好！今天想聊些什麼呢？
+                            無論是學習、生活，
+                            還是分享心情，都可以告訴我。
+                        </p>
+
+                    </div>
+
+                </div>
+
+
+                <!-- 訊息輸入區 -->
+                <form id="chat-form" class="chat-input">
+
+                    <textarea
+                        id="message-input"
+                        placeholder="輸入你的訊息……"
+                        aria-label="聊天訊息"
+                        rows="1"
+                        required
+                    ></textarea>
+
+                    <button id="send-button" type="submit">
+                        傳送
+                    </button>
+
+                </form>
+
+            </section>
+
+
+            <!-- 聊天紀錄頁面 -->
+            <section id="history-page" class="page" hidden>
+
+                <h2>聊天紀錄</h2>
+
+                <div id="history-list">
+                    <p>目前尚無聊天紀錄。</p>
+                </div>
+
+            </section>
+
+
+            <!-- 長期記憶頁面 -->
+            <section id="memory-page" class="page" hidden>
+
+                <h2>長期記憶管理</h2>
+
+                <p>此功能預計於 V15 開放。</p>
+
+                <button disabled>查看記憶</button>
+                <button disabled>新增記憶</button>
+                <button disabled>修改記憶</button>
+                <button disabled>搜尋記憶</button>
+                <button disabled>刪除記憶</button>
+
+            </section>
+
+
+            <!-- 系統設定頁面 -->
+            <section id="settings-page" class="page" hidden>
+
+                <h2>系統設定</h2>
+
+                <div class="setting-item">
+
+                    <label for="style-select">
+                        網頁風格
+                    </label>
+
+                    <select id="style-select">
+                        <option value="tech">科技風</option>
+                        <option value="cute">可愛風</option>
+                        <option value="minimal">極簡風</option>
+                    </select>
+
+                </div>
+
+                <div class="setting-item">
+
+                    <label for="theme-select">
+                        顯示模式
+                    </label>
+
+                    <select id="theme-select">
+                        <option value="light">淺色模式</option>
+                        <option value="dark">深色模式</option>
+                    </select>
+
+                </div>
+
+                <h3>裝置資訊</h3>
+
+                <p>主控制板：ESP32-S3 N16R8</p>
+                <p>韌體版本：V14</p>
+                <p>AI 服務：Google Gemini</p>
+
+                <p>其他系統設定預計於 V15 開放。</p>
+
+            </section>
+
+        </main>
+
+
+        <!-- 03. 底部導覽列 -->
+        <nav class="bottom-nav" aria-label="主要導覽">
+
+            <button class="nav-button active"
+                    data-page="chat"
+                    type="button">
+                💬 對話
+            </button>
+
+            <button class="nav-button"
+                    data-page="history"
+                    type="button">
+                📋 紀錄
+            </button>
+
+            <button class="nav-button"
+                    data-page="memory"
+                    type="button">
+                🧠 記憶
+            </button>
+
+            <button class="nav-button"
+                    data-page="settings"
+                    type="button">
+                ⚙️ 設定
+            </button>
+
+        </nav>
+
+    </div>
+
+    <!-- 載入 JavaScript -->
+    <script src="script.js"></script>
+
+</body>
+
+</html>

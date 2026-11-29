@@ -750,3 +750,11 @@ select:focus-visible {
 #login-button,#logout-button {padding:12px 20px; border-radius:12px; background:var(--primary); color:var(--primary-text);}
 #login-error {overflow-wrap:anywhere;}
 .robot-face {font-size:48px;}
+
+.history-tools {display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;}
+.history-tools button {padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-alt);color:var(--text);}
+.history-tools label {display:flex;align-items:center;gap:6px;}
+.history-group {padding:14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-alt);}
+.history-group small {display:block;color:var(--muted);}
+.history-group p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 14px;}
+#history-feedback {overflow-wrap:anywhere;color:var(--muted);}

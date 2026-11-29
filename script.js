@@ -1,6 +1,6 @@
 import {initializeApp as initFirebase} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getDatabase, ref, onValue, push, set, serverTimestamp, query, limitToLast} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import {getDatabase, ref, onValue, push, set, serverTimestamp, query, limitToLast, get, update} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAq4vV_mJCN_oC0_0-NvSpG0TlNc-IrNEc",
@@ -732,9 +732,9 @@ function setWaitingState(waiting) {
 
     isWaitingForReply = waiting;
 
-    sendButton.disabled = waiting || !deviceOnline || !connected;
+    sendButton.disabled = waiting || deletingHistory || !deviceOnline || !connected;
 
-    messageInput.disabled = waiting || !deviceOnline || !connected;
+    messageInput.disabled = waiting || deletingHistory || !deviceOnline || !connected;
 
     sendButton.textContent =
         waiting ? "等待中" : "傳送";
@@ -782,85 +782,54 @@ function formatHistoryTime(timestamp) {
    23. 顯示聊天紀錄
    ========================================== */
 
-function renderHistory() {
-
-    historyList.replaceChildren();
-
-    if (chatHistory.length === 0) {
-
-        const empty =
-            document.createElement("p");
-
-        empty.textContent =
-            "目前尚無聊天紀錄。";
-
-        historyList.appendChild(empty);
-
-        return;
-
-    }
-
-    chatHistory.forEach(function (record) {
-
-        const item =
-            document.createElement("div");
-
-        item.classList.add("history-item");
-
-        item.style.padding = "12px";
-
-        item.style.marginBottom = "10px";
-
-        item.style.borderRadius = "12px";
-
-        item.style.border = "1px solid currentColor";
-
-        item.style.background =
-            "var(--surface-alt, transparent)";
-
-        const name =
-            document.createElement("strong");
-
-        name.textContent =
-            record.role === "user"
-                ? "👤 你"
-                : "🤖 AI 助理";
-
-        const time =
-            document.createElement("div");
-
-        time.textContent =
-            formatHistoryTime(record.timestamp);
-
-        time.style.fontSize = "12px";
-
-        time.style.opacity = "0.7";
-
-        time.style.marginTop = "4px";
-
-        const content =
-            document.createElement("p");
-
-        content.textContent = record.message;
-
-        content.style.whiteSpace = "pre-wrap";
-
-        content.style.overflowWrap = "anywhere";
-
-        content.style.marginTop = "8px";
-
-        item.appendChild(name);
-
-        item.appendChild(time);
-
-        item.appendChild(content);
-
-        historyList.appendChild(item);
-
-    });
-
+const selectedHistory = new Set();
+let deletingHistory = false;
+const historyGroup = (id,v) => typeof v.requestId === "string" && v.requestId ? "request:"+v.requestId : "record:"+id;
+function historyControls(){
+  const groups = new Set(chatHistory.map(v=>historyGroup(v.id,v)));
+  const disabled = deletingHistory || !connected || busy || isWaitingForReply || !auth.currentUser;
+  document.getElementById("history-selected").disabled = disabled || !selectedHistory.size;
+  document.getElementById("history-all").disabled = disabled;
+  const all = document.getElementById("history-select-all");
+  all.disabled = disabled || !groups.size;
+  all.checked = groups.size>0 && [...groups].every(k=>selectedHistory.has(k));
+  historyList.querySelectorAll("button,input").forEach(e=>e.disabled=disabled);
 }
-
+function renderHistory(){
+  historyList.replaceChildren();
+  const groups = new Map();
+  for(const v of chatHistory){const k=historyGroup(v.id,v);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(v);}
+  for(const k of selectedHistory)if(!groups.has(k))selectedHistory.delete(k);
+  for(const [k,records] of groups){
+    const item=document.createElement("div");item.className="history-item history-group";
+    const bar=document.createElement("div");bar.className="history-tools";
+    const label=document.createElement("label"), check=document.createElement("input");check.type="checkbox";check.checked=selectedHistory.has(k);
+    check.onchange=()=>{if(check.checked)selectedHistory.add(k);else selectedHistory.delete(k);historyControls();};
+    label.append(check," 選取對話");
+    const del=document.createElement("button");del.type="button";del.textContent="刪除這組";del.onclick=()=>deleteHistory(new Set([k]));bar.append(label,del);item.append(bar);
+    for(const v of records){const name=document.createElement("strong");name.textContent=v.role==="user"?"👤 你":"🤖 AI 助理";const time=document.createElement("small");time.textContent=formatHistoryTime(v.timestamp);const content=document.createElement("p");content.textContent=v.message;item.append(name,time,content);}
+    historyList.append(item);
+  }
+  if(!groups.size)historyList.textContent="目前尚無聊天紀錄。";
+  historyControls();
+}
+async function deleteHistory(keys){
+  if(deletingHistory||!connected||busy||isWaitingForReply||!auth.currentUser)return;
+  const epoch=session, uid=auth.currentUser.uid, feedback=document.getElementById("history-feedback");
+  if(!window.confirm(keys===null?"確定清除全部聊天紀錄？此操作無法復原。":"確定刪除選取的對話？此操作無法復原。"))return;
+  deletingHistory=true;historyControls();setWaitingState(isWaitingForReply);feedback.textContent="正在刪除…";
+  try{
+    const target=ref(db,root+"/history"), snap=await get(target), patch=Object.create(null);
+    snap.forEach(child=>{if(keys===null||keys.has(historyGroup(child.key,child.val()||{})))patch[child.key]=null;});
+    if(epoch!==session||auth.currentUser?.uid!==uid||!connected||busy||isWaitingForReply)throw new Error("連線或裝置狀態已改變，請重試");
+    if(Object.keys(patch).length)await update(target,patch);
+    if(epoch===session){selectedHistory.clear();feedback.textContent=`已刪除 ${Object.keys(patch).length} 筆訊息。`;}
+  }catch(e){if(epoch===session)feedback.textContent="刪除失敗："+(e.code||e.message);}
+  finally{if(epoch===session){deletingHistory=false;renderHistory();setWaitingState(isWaitingForReply);}}
+}
+document.getElementById("history-selected").onclick=()=>deleteHistory(new Set(selectedHistory));
+document.getElementById("history-all").onclick=()=>deleteHistory(null);
+document.getElementById("history-select-all").onchange=e=>{selectedHistory.clear();if(e.target.checked)chatHistory.forEach(v=>selectedHistory.add(historyGroup(v.id,v)));renderHistory();};
 
 /* ==========================================
    24. 還原聊天畫面
@@ -900,10 +869,12 @@ function refreshStatus(){
   updateConnectionStatus(online?"online":"offline");
   if(online) updateRobotEmotion(status.face,status.emotion);
   setWaitingState(isWaitingForReply);
+  historyControls();
   if(busy && !isWaitingForReply) robotStatus.textContent="機器人正在思考……";
 }
 function clearSession(){
   session++;
+  selectedHistory.clear(); deletingHistory=false; document.getElementById("history-feedback").textContent="";
   unsub.forEach(fn=>fn()); unsub=[];
   if(pendingStop) pendingStop(); pendingStop=null;
   clearInterval(timer); timer=null;
@@ -945,7 +916,7 @@ onAuthStateChanged(auth,user=>{
 });
 async function sendMessage(){
   const user=auth.currentUser, message=messageInput.value.trim(), epoch=session;
-  if(!user||!connected||!deviceOnline||isWaitingForReply||!message)return;
+  if(!user||!connected||!deviceOnline||isWaitingForReply||deletingHistory||!message)return;
   if(new TextEncoder().encode(message).length>1024){robotStatus.textContent="訊息太長，請縮短至 1024 bytes 以內";return;}
   setWaitingState(true);
   const req=push(ref(db,root+"/requests"));

@@ -533,44 +533,15 @@ function updateRobotStatusText() {
 
     }
 
-    if (currentEmotion === "unknown") {
-
-        robotStatus.textContent =
-            "裝置在線，等待情緒資料";
-
-        return;
-
-    }
-
-    if (currentEmotion === "thinking") {
-
-        robotStatus.textContent =
-            "機器人正在思考……";
-
-        return;
-
-    }
-
-    if (currentEmotion === "listening") {
-
-        robotStatus.textContent =
-            "機器人目前為聆聽表情";
-
-        return;
-
-    }
-
-    if (currentEmotion === "sleepy") {
-
-        robotStatus.textContent =
-            "機器人目前為想睡表情";
-
-        return;
-
-    }
-
-    robotStatus.textContent =
-        "等待與你對話";
+    const messages = {
+        STARTING: "正在初始化或校正麥克風",
+        STANDBY: "等待語音觸發（麥克風持續偵測聲音）",
+        LISTENING: "正在錄音，請繼續說話",
+        THINKING: "正在處理語音、AI 回覆或同步復原",
+        SPEAKING: "正在播放 AI 語音",
+        ERROR: "裝置功能異常，請查看錯誤提示"
+    };
+    robotStatus.textContent = messages[status?.mode] || "裝置在線，尚未取得實際運作模式";
 
 }
 
@@ -881,13 +852,27 @@ const el=id=>document.getElementById(id);
 const loginPanel=el("login-panel"), appPanel=el("app"), loginError=el("login-error");
 function refreshStatus(){
   const age=Date.now()+offset-Number(status?.lastSeen);
-  const online=connected && status?.online===true && Number.isFinite(age) && age>=-10000 && age<(status.busy?120000:30000);
+  const online=connected && status?.online===true && Number.isFinite(age) && age>=-10000 && age<30000;
   busy=online && status.busy===true;
   updateConnectionStatus(online?"online":"offline");
   if(online) updateRobotEmotion(status.face,status.emotion);
   setWaitingState(isWaitingForReply);
   historyControls();
-  if(busy && !isWaitingForReply) robotStatus.textContent="機器人正在思考……";
+  renderOperationMode();
+}
+const modeLabels = {STARTING:"啟動中",STANDBY:"待機中",LISTENING:"正在聆聽（錄音）",THINKING:"處理中",SPEAKING:"正在說話",ERROR:"系統異常"};
+const errorLabels = {WIFI_ERROR:"網路或時間同步未就緒",MIC_INIT_ERROR:"麥克風系統初始化或復原失敗",MIC_READ_ERROR:"麥克風讀取異常",STT_ERROR:"語音辨識失敗",AI_ERROR:"AI 回覆失敗",TTS_ERROR:"語音合成失敗",AUDIO_ERROR:"音訊播放異常",SYNC_ERROR:"聊天紀錄同步失敗"};
+function renderOperationMode(){
+  const mode = deviceOnline ? status?.mode : null;
+  const label = modeLabels[mode];
+  const node = el("operation-mode");
+  node.textContent = "運作狀態：" + (label || (deviceOnline ? "尚未取得" : "離線／等待同步"));
+  node.dataset.mode = label ? mode : "UNKNOWN";
+  const err = el("last-error");
+  const error = deviceOnline ? status?.lastError : null;
+  err.hidden = !error || error === "NONE";
+  err.textContent = err.hidden ? "" : "最近一次異常：" + (errorLabels[error] || "未分類異常");
+  el("firmware-version").textContent = deviceOnline ? (status?.version || "未回報") : "離線／等待同步";
 }
 function clearSession(){
   session++;
@@ -896,7 +881,7 @@ function clearSession(){
   if(pendingStop) pendingStop(); pendingStop=null;
   clearInterval(timer); timer=null;
   connected=false; status=null; busy=false; chatHistory=[];
-  updateConnectionStatus("offline"); setWaitingState(false);
+  updateConnectionStatus("offline"); setWaitingState(false); renderOperationMode();
   chatMessages.replaceChildren(); renderHistory(); messageInput.value="";
 }
 function watch(path,fn){

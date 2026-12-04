@@ -763,3 +763,11 @@ select:focus-visible {
 .history-confirm[hidden]{display:none!important;}
 #history-confirm-delete{background:#b91c1c;color:white;}
 #history-feedback{min-height:1.5em;}
+
+/* V16 actual operating mode, separate from emotion */
+.operation-mode { margin: 8px auto; padding: 6px 12px; border: 1px solid var(--border); border-radius: 12px; display: table; font-weight: 700; font-size: 14px; background: var(--surface-alt); color: var(--text); }
+.operation-mode[data-mode="LISTENING"] { border-color: var(--success); color: var(--success); }
+.operation-mode[data-mode="SPEAKING"], .operation-mode[data-mode="THINKING"] { border-color: var(--primary); color: var(--primary); }
+.operation-mode[data-mode="ERROR"], .last-error { color: #b91c1c; }
+body[data-theme="dark"] .operation-mode[data-mode="ERROR"], body[data-theme="dark"] .last-error { color: #fca5a5; }
+.last-error { font-size: 13px; margin: 6px 0; overflow-wrap: anywhere; }
